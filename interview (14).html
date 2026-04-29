@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Interview Assistant</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #000; color: white; font-family: 'Segoe UI', sans-serif; padding: 16px; max-width: 820px; margin: 0 auto; }
+.key-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.key-row label { color: #555; font-size: 12px; }
+.key-row input { flex: 1; padding: 8px 12px; background: #111; border: 1px solid #2a2a2a; border-radius: 8px; color: white; font-size: 13px; outline: none; }
+.key-row button { padding: 8px 16px; background: #1a1a1a; color: #aaa; border: 1px solid #2a2a2a; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.key-row button:hover { background: #222; color: white; }
+#keyStatus { font-size: 11px; color: #333; min-width: 55px; }
+.controls { display: flex; gap: 10px; margin-bottom: 14px; align-items: center; justify-content: center; }
+#mainBtn { padding: 13px 30px; background: #1a1a1a; color: white; border: 1px solid #2a2a2a; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; min-width: 210px; transition: background 0.2s; user-select: none; }
+#mainBtn:hover { background: #222; border-color: #444; }
+#mainBtn.recording { background: #5a0000; border-color: #900; }
+#mainBtn.thinking { background: #0a3020; border-color: #0F6E56; color: #4ecfa0; }
+#mainBtn:disabled { opacity: 0.5; cursor: default; }
+#clearBtn { padding: 13px 20px; background: #111; color: #444; border: 1px solid #1a1a1a; border-radius: 10px; font-size: 14px; cursor: pointer; }
+#clearBtn:hover { color: #888; }
+#timer { font-size: 13px; color: #444; }
+.hint { font-size: 11px; color: #333; margin-bottom: 12px; text-align: center; }
+.hint span { color: #555; background: #111; padding: 2px 8px; border-radius: 4px; border: 1px solid #2a2a2a; }
+hr { border: none; border-top: 1px solid #111; margin: 12px 0; }
+#status { font-size: 12px; color: #444; margin-bottom: 8px; min-height: 18px; text-align: center; }
+#qText { font-size: 13px; color: #444; font-style: italic; margin-bottom: 16px; min-height: 18px; line-height: 1.5; text-align: center; }
+::selection { background: #0F6E56; color: white; }
+#aText { font-size: 18px; color: #fff; line-height: 1.5; text-align: center; user-select: text; -webkit-user-select: text; }
+.chunk { display: block; margin-bottom: 22px; }
+.chunk .phrase { display: block; padding: 3px 0; }
+.chunk .pause { display: block; color: #333; font-size: 12px; letter-spacing: 1px; padding: 2px 0; font-style: italic; }
+.chunk .phrase.key { color: #ffffff; font-weight: 600; }
+.chunk .phrase.soft { color: #888888; font-size: 16px; }
+</style>
+</head>
+<body>
+
+<div class="key-row">
+  <label>API Key</label>
+  <input type="password" id="apiKey" placeholder="sk-ant-api03-..." />
+  <button onclick="saveKey()">Save</button>
+  <span id="keyStatus">not saved</span>
+</div>
+<hr>
+<div class="controls">
+  <button id="mainBtn" onmousedown="startRec()" onmouseup="stopRec()">Hold to Record</button>
+  <button id="clearBtn" onclick="clearAll()">Clear</button>
+  <span id="timer"></span>
+</div>
+<div class="hint">Hold <span>SPACE</span> while interviewer speaks — release to get answer &nbsp;|&nbsp; Select any word to hear it</div>
+<div id="status">Save your API key — then hold SPACE while interviewer speaks</div>
+<div id="qText"></div>
+<div id="aText"></div>
+
+<script>
+const ANSWERS = {
+
+"role": `From my understanding and practical experience, the role of a Manufacturing Analyst starts with understanding the right KPIs that reflect the performance of the operation.
+
+After defining the KPIs, the next step is to extract the required data from systems like SAP and sometimes other systems, depending on the process.
+
+Then, I analyze this data to identify gaps between planned and actual performance, detect issues like bottlenecks, and understand the root cause behind these problems.
+
+Finally, I present the results using tools like Excel or Power BI in the form of dashboards or reports, so management can clearly see the performance and take the right decisions to improve efficiency, reduce cost, and ensure smooth operations.`,
+
+"ito": `Inventory Turnover is a critical metric because it shows how many times our inventory cycles through the warehouse in a year, which directly impacts cash flow and EBIT.
+
+To calculate it, I first extract the Goods Receipt and Goods Issuance dates from SAP for each SKU to find the average outstanding days in the warehouse. Once I have the delta between these two dates, I use the formula: 365 divided by the average outstanding days.
+
+For example, if materials stay in the warehouse for an average of 180 days, the ITO is approximately 0.5, which indicates poor performance because the cash is sitting idle.
+
+My goal is to reach a higher ITO, like 4 or more, which means we are turning our stock every three months, reducing interest costs and freeing up capital for the business.`,
+
+"dataquality": `In my experience, data quality in inventory analysis is a shared responsibility. As an analyst, I was responsible for extracting, cleaning, and preparing the data from SAP, making sure it is consistent and complete.
+
+However, the financial validation and final approval were mainly the responsibility of the Cost Controller, because they own the financial figures such as inventory value and Cost of Goods Sold.
+
+In terms of the review mechanism, I would prepare the initial analysis, then share it with the Cost Controller for validation. We would review together if there are any abnormal values, such as slow-moving materials, excess inventory, or project-related stock that should be excluded.
+
+Finally, once the data is validated, we align on the final numbers and use them for reporting and dashboards to support management decisions.`,
+
+"ito_compare": `Of course, the higher ITO is better for the business. Why? Because ITO is the cycle count of cash.
+
+If ITO equals 6, it means the cash cycle happens 6 times per year — material comes in and goes out to production every two months.
+
+But if it is 0.8, that is very bad, because it means the material is staying in the warehouse for more than a year.
+
+The reasons behind this, in my opinion, are one of two: either we are purchasing materials too early, or we do not have a proper strategic plan to synchronize material purchases with production activities.`,
+
+"slowmoving": `From my experience, analyzing slow-moving materials was mainly based on tracking material movement over a specific period.
+
+First, I extracted data from SAP focusing on movement of each material from the goods receipt date until the last issuance date. Then I calculated key KPIs such as inventory turnover and the average number of days the material stays in the warehouse.
+
+Based on that, I identified materials with very low consumption or no movement for a long period. After identifying those materials, I validated the data for errors.
+
+Then I worked with the business to understand the root cause — sometimes it was due to early purchasing, long-term project reservations, or lack of synchronization between procurement and production.
+
+Finally, I classified materials and supported the business in defining the right action.`,
+
+"abcxyz": `ABC-XYZ analysis is a very effective tool for categorizing materials so we can apply the right procurement strategy to each group.
+
+ABC helps us prioritize items based on their financial value, while XYZ helps us understand the stability of the demand.
+
+By combining these, we can identify which items are critical and high-value versus which ones are slow-moving or obsolete.
+
+For example, for low-value consumables with stable demand, we can implement a two-bin system to simplify replenishment. For high-value materials with fluctuating demand, we might build closer partnerships with suppliers to ensure flexibility without overstocking.
+
+This targeted approach helps us minimize material shortages while also reducing the amount of dead stock in the warehouse.`,
+
+"capacity": `Usually, before doing any calculation, I sit with the related persons in production to align on the correct formula, because the definition of capacity may differ from factory to factory.
+
+In this case, I would go to SAP and look at the production orders that were actually completed. For example, we are now in April, so I would go to March — from the first to the end of March — and see how many units were produced.
+
+Then I would divide that number by 120 to get the capacity utilization percentage.
+
+After that, I would compare the result to the target to understand if the factory is underutilized or operating at optimal capacity.`,
+
+"datacollection": `A Data Collection Plan is a structured approach that defines how data is collected, from which sources, by whom, and at what frequency, to ensure consistency and accuracy in reporting KPIs.
+
+It usually includes details like data source — for example SAP — the specific fields to extract, the responsible person, the calculation method, and the reporting timeline.
+
+In my experience, I used this approach to make sure that all KPIs, such as Inventory Turnover or capacity utilization, are calculated using the same logic every time.
+
+To ensure consistency over time, we standardized the data extraction process — for example always using the same SAP reports, the same date ranges, and the same definitions for each KPI.`,
+
+"kpis": `From my perspective, KPIs are not just numbers — they are a decision-making tool that translates operational data into clear business insights.
+
+I used KPIs to monitor performance across different areas such as inventory, production, and material movement, by extracting accurate data from SAP and presenting it in a structured way.
+
+For example, when inventory percentage was high, the KPI clearly highlighted the issue. Based on that, we analyzed the root cause and supported the business in adjusting the procurement strategy.
+
+KPIs can also be used as an early warning system, giving management an eagle-eye view of the operation and helping them take proactive actions before issues escalate. They are essential to drive performance, support strategic decisions, and ensure continuous improvement.`,
+
+"bottleneck": `For me, a bottleneck is simply the step in the process that slows everything down. It is the weakest point that controls the whole flow. Even if everything else is working fine, if one step is slow, the whole process gets delayed.
+
+To identify it, I usually look at the process step by step and compare planned versus actual. I check where the delay is happening, where work is waiting, or where there is too much load. I also use KPIs like capacity utilization or lead time, and I check SAP data to see where the issue is coming from.
+
+For example, at ABB, we had a situation where production was delayed, but the machines were available. After checking the data, we found that the issue was not in production — it was in the warehouse. Some small materials like bolts and washers were missing, and this stopped the assembly.
+
+So even though it was a small issue, it created a big delay, and that was the bottleneck. Once we fixed the material availability, the flow improved.`,
+
+"stockvsproject": `The main difference is how the materials are used and controlled.
+
+Stock materials are general materials that are available in the warehouse and can be used for any production order. They are not linked to a specific project, so any team can use them when needed.
+
+But project-related materials are assigned to a specific project or WBS, so they are reserved and can only be used for that project. You cannot use them for another order unless you do a transfer or approval.
+
+So basically, stock materials are flexible, but project materials are more controlled and restricted.`,
+
+"mts": `Moving to Make-to-Stock for standard materials offers much more flexibility. When materials are tied to a specific project in SAP, we cannot easily use them for another project if there is an urgent need, which can lead to delays.
+
+By using stock items, we can share parts across different projects, which reduces the risk of shortages. It also simplifies the work in SAP because we do not have to manage complex project reservations for every small item.
+
+At ABB, we used to make many swapping activities due to changes in project priorities, and we saw too many issues in SAP — costs not allocated to the right project, and sometimes double items for the same project which created a negative impact on EBIT.
+
+However, this approach requires very good Reorder Point management to make sure we do not buy too much and increase carrying costs.`,
+
+"safetystock": `Honestly, I was not directly involved in stock materials. But from my understanding, in stock materials there is what we call safety stock and the reorder point.
+
+Safety stock is basically an extra quantity of material that we keep as a buffer to protect against uncertainties, like delays in delivery or unexpected increase in demand. It helps us avoid stockouts and keeps production running smoothly.
+
+The reorder point is the level of stock where we should trigger a new order. So once the inventory reaches that level, we place a purchase order to make sure new material arrives before we run out.
+
+It is mainly related to ensuring material availability based on the replenishment time and demand — maintaining a certain level of stock to avoid shortages and defining when we should reorder.`,
+
+"leadtime": `To measure project lead time properly, I do not look at just one step — I look at the full process from start to end.
+
+Usually, I define the start point as when the project or order is created in the system, like the project release or first demand signal. And the end point is when the final delivery is completed or the production order is closed.
+
+From there, I break the process into stages, like planning, procurement, production, and delivery. Then I track the time taken in each stage using system data, mainly from SAP, like PR creation date, PO release, goods receipt, production order start and finish.
+
+After that, I calculate the total lead time and also analyze each step to see where delays are happening. The idea is not just to measure the total time, but to understand where the time is being spent and where we can improve the process.`,
+
+"ci": `I was involved, maybe not in a formal Continuous Improvement role, but I was supporting it through data and analysis.
+
+My main role was to analyze operational data and highlight areas where we had issues, like high inventory, slow-moving materials, or delays in the process. I used data from SAP to identify gaps between planned and actual performance.
+
+For example, I worked on a warehouse-related case where inventory was higher than expected. I analyzed the data to understand the root causes, whether it was over-ordering, low consumption, or planning issues.
+
+Then I shared the insights with the team and supported discussions on possible improvement actions, like adjusting stock levels or improving planning.
+
+My role was mainly to support Continuous Improvement by providing data-driven insights and helping the team focus on the right problems.`,
+
+"accuracy": `Inventory Record Accuracy measures the difference between the quantities recorded in SAP and the actual physical count in the warehouse.
+
+For example, if SAP says we have 100 units but we only find 90 during a physical count, our accuracy is not 100%. This is very important because if the system data is wrong, it can cause material shortages or stop production because the system will not create a purchase requisition when needed.
+
+My goal is always to keep this accuracy between 95% and 98%.
+
+To improve this, I perform regular cycle counts and reconcile any variances to ensure the system reflects the reality on the factory floor, which helps the production planning team work without interruptions.`,
+
+"variance": `High inventory variance basically means there is a gap between what the system shows and what we actually have in the warehouse.
+
+From an operations side, this can create serious problems. For example, the system might show that materials are available, but physically they are not, which can stop production or delay orders.
+
+From a business side, it affects planning and decision-making. MRP will give wrong signals, like ordering more materials when we do not need them, or not ordering when we actually need stock. This can increase excess inventory or create stockouts.
+
+It also impacts financial accuracy, because inventory values in the system will not be correct, which affects reporting and cost control.
+
+So overall, high variance reduces trust in the data and can lead to both operational delays and financial issues.`,
+
+"variance_steps": `When I find a significant variance between SAP and the physical count, I do not just fix the number — I look for the root cause.
+
+First, I investigate the transaction history in SAP to see if there was a missed Goods Issuance or a mistake in a Goods Receipt. Then I meet with the warehouse team to see if there is a process issue, like materials being moved without being scanned.
+
+After identifying the cause, I perform a reconciliation in the system and then propose a process fix — like more training for the staff or changing the physical layout of the warehouse — to prevent the same mistake from happening again.
+
+My target is always to keep our inventory accuracy above 95%.`,
+
+"grfpy": `GR First Pass Yield measures how many materials are received correctly from the first time without any issues. It shows the percentage of goods receipts that are accepted directly without rework, returns, or corrections.
+
+Practically, I measure it by taking the number of GRs that were posted successfully without any problems, divided by the total number of GR transactions, and then multiply by 100.
+
+The idea is to check how many receipts passed the process from the first time without any errors like wrong quantity, damaged materials, or documentation issues.
+
+Usually, I extract this data from SAP by checking GR transactions and identifying which ones required correction or follow-up, like returns or blocked stock.
+
+A high FPY means the receiving process is efficient and suppliers are reliable, while a low FPY indicates issues in quality, documentation, or supplier performance.`,
+
+"baseline": `A baseline KPI is basically the current performance level of a process before we start any improvement. It is like a starting point or reference.
+
+So before we try to improve anything, we first measure where we are today using a KPI — for example current inventory level, ITO, or lead time. This becomes the baseline.
+
+It is essential because without a baseline, we cannot measure if the improvement actually worked or not. We will not know if performance improved, stayed the same, or even got worse.
+
+Also, the baseline helps us set realistic targets and understand the gap between current and desired performance.
+
+In simple terms, baseline KPI gives us a clear starting point, and everything we do after that is compared against it.`,
+
+"outstandingdays": `Outstanding Days in Inventory means how many days, on average, materials stay in the warehouse before being used. It shows how fast or slow inventory is moving.
+
+Usually, it is the opposite view of Inventory Turnover. So instead of how many times inventory rotates, we measure how many days it stays.
+
+The common formula is: Outstanding Days equals 365 divided by Inventory Turnover.
+
+From a practical side in SAP, I extract data at material level, like the Goods Receipt date and the issuance or consumption date. Then I calculate how many days each material stayed in stock.
+
+After that, I can average the results or group them to understand overall inventory behavior, and also identify slow-moving materials.`,
+
+"hu": `A Handling Unit, or HU, is a documented unit in SAP — like a box or a pallet — that contains specific item details and is linked to a Purchase Order.
+
+During my analysis, I review Handling Unit Reports to detect what we call Trojan boxes or incorrect recordings. Sometimes, the physical label on a pallet does not match the information in SAP, which leads to confusion during the picking process.
+
+By auditing these reports and sampling the labels, I can identify root causes of data entry errors.
+
+Correcting these HU records improves the speed of material issuance and ensures that the production team receives exactly what they requested.`,
+
+"career": `I have more than 10 years of experience in master data and IT operations, and I am proud of what I have achieved so far. However, I feel that I am now in my comfort zone and I want to challenge myself in a new area.
+
+I am very excited about manufacturing analysis because it combines my technical background in SAP with my passion for data analysis and KPIs.
+
+I believe that moving into this role will allow me to use data to make a real impact on business efficiency, and it is the perfect next step for my professional growth.`,
+
+"stakeholder": `I believe that building trust and strong professional relationships is the first step in managing resistance. I treat my colleagues as partners rather than just data sources.
+
+To handle resistance, I focus on win-win communication — I explain the personal and professional benefits of the KPIs, showing them how better visibility can improve their own performance reviews.
+
+I also pay close attention to timing. For instance, I prefer to discuss general ideas on Thursday afternoons when the workload is usually lower and people are more relaxed. I often use informal coffee chats to introduce new concepts in a friendly environment.
+
+If I find that the resistance is still blocking the business process, I then escalate the matter to the process owner or my manager to help resolve the issue and align the team.`
+
+};
+
+const EXAMPLES = {
+  "role": `For example, at ABB, I was asked to analyze the inventory situation in the warehouse. I extracted KPI data from SAP, including inventory percentage and ITO, validated the numbers with the cost controller, and presented the results to the business unit manager. Based on the KPIs, the team took decisions to adjust the procurement strategy.`,
+  "ito": `For example, at ABB, I extracted GR and GI dates from SAP for each material and calculated the average outstanding days. Some materials had over 180 days in stock, which gave an ITO of about 0.5 — well below the target of 4. We investigated and found that materials were being purchased months before the actual production need. This led to a directive from supply chain to synchronize purchasing with the production schedule.`,
+  "dataquality": `For example, at ABB, I once flagged certain materials as slow-moving. The cost controller came back and told me to exclude some of them because they were under a long-term reservation — a strategic decision to secure a critical material that was hard to find in the market. Without that review step, the analysis would have been misleading.`,
+  "ito_compare": `For example, at ABB we had some materials with ITO below 1, meaning they were sitting in the warehouse for more than a year. After investigation, the root cause was early purchasing — materials were ordered months before the actual production need. The supply chain team then issued instructions to synchronize procurement with the production schedule, which improved the ITO significantly.`,
+  "slowmoving": `For example, at ABB, I identified a group of materials with no movement for over 6 months. After checking with the project team, some were reserved for a delayed project, and others were ordered in excess. We classified them, calculated their impact on EBIT and cash flow, and recommended actions like reallocating some items and reducing future orders.`,
+  "abcxyz": `For example, at ABB, after analyzing slow-moving materials, we applied ABC XYZ classification. I extracted consumption data and stock values from SAP, built the classification in Excel using formulas from the CI and SEM managers. The output helped the team define different procurement strategies — AX materials were managed with tight planning cycles, while CZ materials were handled more flexibly.`,
+  "capacity": `For example, if the factory capacity is 120 units per month and SAP shows 90 units were produced in March, the capacity utilization is 75%. This tells management the factory has 25% unused capacity, which could indicate a bottleneck or a drop in demand that needs investigation.`,
+  "datacollection": `For example, at ABB, when we started tracking ITO as a new KPI, I defined the formula with the OPEX manager, validated it with the cost controller and BU manager, then created a standard SAP report that extracted the same data every month. I also defined who runs the report, who validates it, and who updates the dashboard.`,
+  "kpis": `For example, at ABB, the inventory percentage KPI showed that stock was too high relative to revenue. Based on that KPI, the team investigated and found that materials were being purchased too early. The decision was made to synchronize procurement with the production schedule, which helped reduce inventory over time.`,
+  "bottleneck": `At ABB, we had a recurring problem with bolts and washers. These small consumables kept going out of stock, which stopped the assembly of switchgears. I ran monthly stock-out reports showing how frequently each item was missing. After a few months of data, the reports clearly showed bolts and washers were the top issue. The decision was made to remove them from SAP and create a supplier partnership where the supplier managed a two-bin system and fed the factory automatically.`,
+  "stockvsproject": `For example, at ABB, when project priorities changed, teams had to do frequent swapping — moving materials from one WBS to another. This caused errors in SAP, like cost misallocations and sometimes duplicate items for the same project, which had a negative impact on EBIT.`,
+  "mts": `For example, at ABB, we had standard components used across multiple projects. When managed as project materials, every priority change required a manual transfer in SAP — time-consuming and error-prone. Converting those items to stock materials would have allowed the team to issue them to any project without extra steps or cost misallocation risks.`,
+  "safetystock": `For example, if a material has a 4-week supplier lead time and we consume 10 units per week, we need at least 40 units in stock when we place a new order. If we add 10 units as safety stock, the reorder point becomes 50 units. So when stock reaches 50, we trigger a new purchase order to ensure we never run out before the new delivery arrives.`,
+  "leadtime": `For example, at ABB, by tracking PR creation, PO release, goods receipt, and production order close dates in SAP, we found that procurement was taking 3 weeks longer than expected due to supplier follow-up issues. This was the main cause of project delays, and it helped the team focus improvement efforts specifically on the procurement stage.`,
+  "ci": `For example, at ABB, the inventory percentage was significantly higher than the target. I extracted and analyzed data from SAP, classified the slow-moving materials, and calculated their financial impact on EBIT and cash flow. Together with the CI team, we identified that early purchasing without sync with production was the root cause, and a procurement synchronization plan was implemented.`,
+  "accuracy": `For example, if SAP shows 100 units but the physical count finds only 90, our accuracy is 90% — below the 95% target. I would investigate the 10-unit gap in SAP transaction history to find if there was a missed goods issuance or a wrong goods receipt. After identifying the cause, I reconcile the system and propose a process fix to prevent it from happening again.`,
+  "variance": `For example, at ABB, if SAP shows 1000 units in stock but the physical count is only 100, the ROP will not trigger because the system thinks we have enough. In reality we are critically low. No purchase order gets raised in time, and production stops. That is a direct operational impact caused by high inventory variance.`,
+  "variance_steps": `For example, at ABB, during a cycle count we found a variance of 200 units on a critical material. I checked the SAP transaction log and found that a goods issuance had been posted to the wrong plant code. After correcting the posting, I reconciled the inventory and met with the warehouse team to implement a check in the scanning process to prevent the same error from happening again.`,
+  "grfpy": `For example, if in one month we process 200 goods receipts and 30 had issues — wrong quantity, damaged materials, or documentation errors — then GR FPY is 85%. This tells us 15% of receipts are not right the first time. A target of 95% or above would be more acceptable, and achieving it usually requires root cause analysis on the most common error types.`,
+  "baseline": `For example, before starting a project to improve ITO at ABB, we measured the current ITO — the baseline was 1.2. After implementing procurement synchronization with production, the ITO improved to 2.8 after six months. Without that baseline of 1.2, we would not have been able to prove the improvement worked or show by how much it changed.`,
+  "outstandingdays": `For example, at ABB, I extracted GR and issuance dates from SAP for a group of materials. The average outstanding days was 180, meaning materials sat in the warehouse for 6 months before being used. This translated to an ITO of about 2 — below the target. These items were flagged as slow-moving and investigated further.`,
+  "hu": `For example, during a warehouse audit at ABB, I reviewed the HU report and found several pallets where the physical label showed a different material number than what was recorded in SAP. This was causing materials to be picked incorrectly and sent to the wrong production line. By correcting the HU records and adding a scanning step at goods receipt, we reduced these errors significantly.`,
+  "career": `For example, in my previous role I built strong skills in SAP master data and IT operations. But over time I realized I wanted to work closer to the business and use data to drive operational decisions — not just maintain systems. Manufacturing analysis is exactly that bridge between data and real business impact.`,
+  "stakeholder": `For example, at ABB, when we introduced new inventory KPIs, some warehouse supervisors were resistant because they felt it was adding work. Instead of pushing back, I arranged a coffee chat and explained how the KPIs would actually help them highlight their team's improvements to management. Once they saw the personal benefit, they became strong supporters of the new reporting process.`
+};
+
+const RESULTS = {
+  "role": `The result was that management had a clear, data-driven view of the operation. Based on the dashboards and reports I prepared, they were able to make faster and more informed decisions — like adjusting procurement strategies when inventory was too high, or focusing improvement efforts on specific bottlenecks.`,
+  "ito": `The result was that the ITO improved significantly after procurement was synchronized with production. Materials were ordered closer to when they were actually needed. Less cash was tied up in stock, interest costs went down, and the risk of slow-moving or obsolete materials was significantly reduced.`,
+  "dataquality": `The result was that the final KPIs were accurate and reliable. By going through the three-step validation — my own review, the cost controller's check, and the BU manager's alignment — we avoided presenting misleading numbers in the business review meetings. Management could trust the data and make the right decisions.`,
+  "ito_compare": `The result was a clear improvement in inventory efficiency. After the supply chain team synchronized procurement with production, the ITO improved, less cash was tied up in stock, and the risk of obsolete materials was significantly reduced.`,
+  "slowmoving": `The result was a structured action plan. By identifying the root causes and classifying the materials, the team could focus on the right items. Some materials were reallocated, others had future orders reduced, and a few were kept as strategic stock. This helped reduce the financial impact on EBIT and improved cash flow.`,
+  "abcxyz": `The result was a clear procurement strategy for each material category. High-value stable materials got tighter planning and control, while low-value irregular items were managed more flexibly. This reduced overstock for items that did not need strict control and ensured availability for critical materials.`,
+  "capacity": `The result is a clear percentage that tells management how well the factory is using its capacity. If it is low, management knows there is unused capacity and investigates the cause. If it is too high, it signals the factory may be overloaded and at risk of delays.`,
+  "datacollection": `The result was consistent and reliable KPI reporting every month. Because everyone followed the same process — same SAP reports, same formulas, same date ranges — the numbers were comparable over time and management could track trends accurately.`,
+  "kpis": `The result was that management always had a clear picture of where the operation stood. When KPIs showed a problem, the team could react quickly with data-driven decisions. Over time, this improved operational efficiency and reduced unnecessary costs.`,
+  "bottleneck": `The result was that the stock-out problem was fully resolved. After the supplier took over the two-bin system, bolts and washers were always available on the factory floor. The switchgear assembly could proceed without interruption, delivery times to customers improved, and the revenue slippage stopped.`,
+  "stockvsproject": `The result was that the team realized how much time and effort was being wasted on manual transfers and SAP corrections. This analysis supported the case for converting commonly used materials to stock, which would eliminate swapping, reduce SAP errors, and give the operation more flexibility.`,
+  "mts": `The result — when done correctly — is more operational flexibility, faster material availability, and fewer SAP issues. The warehouse can respond more quickly to production needs without waiting for transfer approvals. The success depends on maintaining good cost traceability and proper ROP management.`,
+  "safetystock": `The result is that production keeps running without interruptions. By setting the right safety stock and reorder point, we avoid two problems — running out of materials and causing stoppages, or ordering too much and creating unnecessary inventory.`,
+  "leadtime": `The result was a clear picture of where time was being lost in the process. By breaking lead time into stages and tracking each one in SAP, the team could see exactly which step was causing delays. Once identified, improvement efforts were focused there and the overall lead time was reduced significantly.`,
+  "ci": `The result was a focused improvement action. The data helped the team identify the real root cause — early purchasing without sync with production. A procurement synchronization plan was implemented, and over time the inventory percentage came down to a healthier level. The KPIs proved that the improvement worked.`,
+  "accuracy": `The result is better operational reliability. When inventory accuracy is above 95%, the system data can be trusted for planning and purchasing decisions. MRP gives the right signals, purchase orders are triggered at the right time, and production does not stop because of phantom stock or missing materials.`,
+  "variance": `The result of uncontrolled variance is serious — production stoppages, emergency procurement at higher costs, financial misstatements, and loss of trust in the system data. When variance is controlled and accuracy is above 95%, the whole operation runs more smoothly.`,
+  "variance_steps": `The result was that the inventory record was corrected and the root cause was addressed. By proposing a process fix, we prevented the same error from happening again. Over time, this approach helped us maintain our accuracy above 95% and ensured that the production planning team could rely on the SAP data.`,
+  "grfpy": `The result of improving GR FPY is a more efficient receiving process. Fewer corrections mean less time spent on rework, fewer delays in making materials available for production, and better supplier accountability. Tracking FPY regularly also gives management visibility into supplier performance.`,
+  "baseline": `The result is a credible improvement story. When you have a baseline, you can show exactly how much performance changed after the improvement. For example, going from an ITO of 1.2 to 2.8 is a measurable and provable result. Without the baseline, the improvement is just a feeling.`,
+  "outstandingdays": `The result is a clear view of how efficiently inventory is moving. Materials with very high outstanding days are flagged for investigation. When the root cause is found and fixed, outstanding days go down, ITO goes up, and less cash is tied up in stock.`,
+  "hu": `The result was that material issuance became faster and more accurate. The production team received exactly what they requested without confusion. By catching HU errors early through auditing, we reduced incorrect picks and improved overall warehouse accuracy.`,
+  "career": `The result is that I am now confident in taking this step. My background in SAP and data gives me a strong foundation, and my passion for KPIs and operational improvement makes manufacturing analysis the natural next move for me.`,
+  "stakeholder": `The result was that the new KPIs were adopted smoothly without major resistance. By focusing on trust, good timing, and showing personal benefits, the team became engaged rather than defensive. And in the rare cases where escalation was needed, it was handled professionally and quickly.`
+};
+
+const CLASSIFY_SYSTEM = `You are an expert interview question classifier. Your job is to understand the MEANING and INTENT of any question — regardless of how it is phrased — and match it to the correct topic key.
+
+The same question can be asked in many ways. Focus on what the interviewer is really asking about, not the exact words.
+
+Reply with ONLY the key word. Nothing else. No explanation.
+
+TOPICS AND THEIR FULL MEANING:
+
+role = Any question about: what a Manufacturing Analyst does, the responsibilities of this job, what manufacturing analysis involves, how you describe your analytical role, what the job is about
+
+ito = Any question about: how Inventory Turnover is calculated, the ITO formula, how to measure how fast inventory moves, GR and GI dates, average outstanding days calculation, data sources for ITO, what data you extract from SAP to compute ITO
+
+dataquality = Any question about: who is responsible for data accuracy, how you ensure the data is correct, the review process with the Cost Controller, who validates or approves KPI numbers, how you verify that SAP data is reliable
+
+ito_compare = Any question about: comparing two ITO values, which ITO is better, what a high or low ITO means for business, interpreting ITO numbers, the relationship between ITO and cash flow
+
+slowmoving = Any question about: how to analyze materials that are not moving, identifying slow-moving stock, the steps of slow-moving material analysis, what you do when materials stay too long in the warehouse
+
+abcxyz = Any question about: ABC XYZ classification, how to categorize materials by value and demand, what ABC means vs XYZ, how you use this method to define procurement strategy, your role in this classification
+
+capacity = Any question about: how to calculate factory capacity utilization, the percentage of actual vs maximum production output, how to measure if the factory is running at full capacity, what formula to use for capacity
+
+datacollection = Any question about: what a Data Collection Plan is, how to ensure KPIs are calculated consistently, how to standardize data extraction from SAP, who is responsible for collecting which data
+
+kpis = Any question about: what KPIs mean to you personally, how you use KPIs in your work, why KPIs matter, the role of KPIs in decision making, KPIs as an early warning system
+
+bottleneck = Any question about: what a bottleneck is, how to find or identify a bottleneck, the weakest step in a process, real examples of bottlenecks from ABB, the bolts and washers story
+
+stockvsproject = Any question about: the difference between stock materials and project materials, what WBS-linked materials are, why project materials cannot be shared, flexible vs restricted materials in SAP
+
+mts = Any question about: Make-To-Stock, why or when to convert project materials to stock, the benefits and risks of MTS, sharing parts across projects, ROP management for stock items, the MTS project at ABB
+
+safetystock = Any question about: safety stock definition, reorder point (ROP), when to trigger a new purchase order, buffer stock to avoid shortages, the relationship between safety stock and ROP
+
+leadtime = Any question about: how to measure project lead time from start to finish, end-to-end delivery time, tracking each stage from PR to production close, identifying where delays happen in the process
+
+ci = Any question about: involvement in Continuous Improvement, what your role was in CI initiatives, how you supported OPEX or improvement projects, using data to support CI at ABB
+
+accuracy = Any question about: Inventory Record Accuracy, the gap between SAP quantities and physical count, cycle counting, what accuracy target to aim for (95-98%), why accurate inventory data matters for production
+
+variance = Any question about: the consequences of high inventory variance, what happens when SAP data does not match physical stock, MRP getting wrong signals, financial and operational impact of variance
+
+variance_steps = Any question about: what steps to take when you find a variance, how to investigate and fix a stock discrepancy, root cause analysis for inventory gaps, the process after discovering a mismatch
+
+grfpy = Any question about: GR First Pass Yield, what percentage of goods receipts are correct the first time, how to measure receiving quality, identifying GRs that needed correction
+
+baseline = Any question about: what a baseline KPI is, why you need a baseline before improvement, how to set a reference point for performance measurement, why you cannot prove improvement without a baseline
+
+outstandingdays = Any question about: Outstanding Days in Inventory, how many days materials sit in the warehouse, the formula 365 divided by ITO, how to calculate this from SAP GR and GI dates
+
+hu = Any question about: Handling Units in SAP, HU reports, Trojan boxes, pallet label mismatches, detecting warehouse data errors through HU auditing
+
+career = Any question about: why you want to change your career, your motivation to move into manufacturing analysis, why you are leaving your comfort zone, why this role excites you, your professional growth plan
+
+stakeholder = Any question about: how to handle resistance to change, managing stakeholders who reject new KPIs, communication strategies with difficult colleagues, the coffee chat approach, escalating to management when needed
+
+EXAMPLE = The question is asking for a practical example, real-life case, elaboration, or asking you to be more specific about something you already mentioned
+
+RESULT = The question is asking about the outcome, impact, what changed, whether it worked, the improvement achieved, or what happened after an action was taken
+
+UNKNOWN = The question does not clearly match any topic above
+
+IMPORTANT: If a question has two parts, classify based on the PRIMARY subject — usually the first question asked. Ignore follow-up details like "and what data did you use" or "and how did you do it".`;
+
+function formatForSpeaking(text) {
+  const sentences = text.split(/(?<=[.!?])\s+|\n\n+/).filter(s => s.trim().length > 0);
+  let html = '';
+  sentences.forEach(sentence => {
+    sentence = sentence.trim();
+    if (!sentence) return;
+    const phrases = sentence
+      .split(/,\s*(?=\w)|\s+(?=and |but |so |then |after |finally |however |because |which |when |once )/)
+      .map(p => p.trim()).filter(p => p.length > 0);
+    html += '<div class="chunk">';
+    phrases.forEach((phrase, i) => {
+      html += `<span class="${i === 0 ? 'phrase key' : 'phrase soft'}">${phrase}</span>`;
+    });
+    html += '<span class="pause">[pause]</span></div>';
+  });
+  return html;
+}
+
+function displayAnswer(text) {
+  document.getElementById('aText').innerHTML = formatForSpeaking(text);
+  stopScroll();
+  setTimeout(() => startScroll(), 600);
+}
+
+let scrollInterval = null;
+function startScroll() {
+  stopScroll();
+  scrollInterval = setInterval(() => {
+    window.scrollBy({ top: 1, behavior: 'instant' });
+    if ((window.innerHeight + window.scrollY) >= document.body.scrollHeight - 5) stopScroll();
+  }, 80);
+}
+function stopScroll() { if (scrollInterval) { clearInterval(scrollInterval); scrollInterval = null; } }
+
+// ── Read selected text ──────────────────────────
+document.addEventListener('mouseup', (e) => {
+  // Only read selection — never interfere with buttons
+  if (e.target.closest('button') || e.target.closest('input')) return;
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return;
+  const text = sel.toString().trim();
+  if (text.length < 2) return;
+  // Small delay so selection is stable
+  setTimeout(() => {
+    const confirmed = window.getSelection().toString().trim();
+    if (confirmed.length < 2) return;
+    window.speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(confirmed);
+    utt.rate = 0.85;
+    utt.pitch = 1.0;
+    utt.volume = 1.0;
+    const voices = window.speechSynthesis.getVoices();
+    const preferred = voices.find(v => v.lang.startsWith('en') && (v.name.includes('Daniel') || v.name.includes('Google') || v.name.includes('Alex'))) || voices.find(v => v.lang.startsWith('en'));
+    if (preferred) utt.voice = preferred;
+    window.speechSynthesis.speak(utt);
+  }, 100);
+});
+window._lastTranscript = '';
+
+function saveKey() {
+  const v = document.getElementById('apiKey').value.trim();
+  if (!v.startsWith('sk-')) { document.getElementById('keyStatus').textContent = 'invalid!'; document.getElementById('keyStatus').style.color = '#c0392b'; return; }
+  apiKey = v;
+  document.getElementById('keyStatus').textContent = '✓ saved';
+  document.getElementById('keyStatus').style.color = '#0F6E56';
+  setStatus('Ready — hold SPACE while interviewer speaks', '#444');
+}
+
+function clearAll() {
+  stopScroll();
+  document.getElementById('qText').textContent = '';
+  document.getElementById('aText').innerHTML = '';
+  lastKey = null;
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  setStatus('Ready — hold SPACE while interviewer speaks', '#444');
+}
+
+function setStatus(t, c) { document.getElementById('status').textContent = t; document.getElementById('status').style.color = c || '#444'; }
+function startTimer() { seconds = 0; document.getElementById('timer').textContent = '0s'; timerInterval = setInterval(() => { seconds++; document.getElementById('timer').textContent = seconds + 's'; }, 1000); }
+function stopTimer() { clearInterval(timerInterval); document.getElementById('timer').textContent = ''; }
+function resetBtn() { const b = document.getElementById('mainBtn'); b.className = ''; b.textContent = 'Hold to Record'; b.disabled = false; }
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    // Always intercept space if not in an input field
+    const tag = document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    e.preventDefault();
+    if (!spaceHeld && !document.getElementById('mainBtn').disabled) {
+      window.speechSynthesis.cancel();
+      window.getSelection()?.removeAllRanges();
+      spaceHeld = true;
+      startRec();
+    }
+  }
+  if (['ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.code)) stopScroll();
+});
+document.addEventListener('wheel', () => stopScroll());
+document.addEventListener('keyup', (e) => { if (e.code === 'Space' && spaceHeld) { e.preventDefault(); spaceHeld = false; stopRec(); } });
+
+function startRec() {
+  if (recording || document.getElementById('mainBtn').disabled) return;
+  if (!apiKey) { setStatus('Please save your API key first', '#c0392b'); return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { setStatus('Use Chrome browser', '#c0392b'); return; }
+  window._lastTranscript = '';
+  recording = true;
+  startTimer();
+  document.getElementById('mainBtn').className = 'recording';
+  document.getElementById('mainBtn').textContent = '● Recording...';
+  setStatus('Listening... release when interviewer finishes', '#c0392b');
+  document.getElementById('qText').textContent = '';
+  document.getElementById('aText').innerHTML = '';
+  recognition = new SR();
+  recognition.lang = 'en-US';
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.onresult = (e) => { let f = ''; for (let i = 0; i < e.results.length; i++) f += e.results[i][0].transcript + ' '; window._lastTranscript = f.trim(); document.getElementById('qText').textContent = '❝ ' + window._lastTranscript; };
+  recognition.onend = () => { if (recording) try { recognition.start(); } catch(e) {} };
+  recognition.onerror = (e) => { if (recording && (e.error === 'no-speech' || e.error === 'aborted')) try { recognition.start(); } catch(e) {} };
+  recognition.start();
+}
+
+function stopRec() {
+  if (!recording) return;
+  recording = false;
+  stopTimer();
+  if (recognition) recognition.stop();
+  document.getElementById('mainBtn').className = 'thinking';
+  document.getElementById('mainBtn').textContent = '⏳  Getting answer...';
+  document.getElementById('mainBtn').disabled = true;
+  setTimeout(() => {
+    const q = window._lastTranscript;
+    if (q && q.trim().length > 3) sendAnswer(q.trim());
+    else { setStatus('Nothing captured — try again', '#c0392b'); resetBtn(); }
+  }, 500);
+}
+
+async function sendAnswer(question) {
+  document.getElementById('qText').textContent = '❝ ' + question;
+  document.getElementById('aText').innerHTML = '<span style="color:#2a2a2a">· · ·</span>';
+  setStatus('Getting answer...', '#0F6E56');
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 20, system: CLASSIFY_SYSTEM, messages: [{ role: 'user', content: question }] })
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    const key = data.content[0].text.trim().toLowerCase().replace(/[^a-z_]/g, '');
+    if (key === 'example') {
+      displayAnswer(lastKey && EXAMPLES[lastKey] ? EXAMPLES[lastKey] : 'Please ask a question first, then I can give you an example.');
+      setStatus('Done — hold SPACE for next question', '#444'); resetBtn();
+    } else if (key === 'result') {
+      displayAnswer(lastKey && RESULTS[lastKey] ? RESULTS[lastKey] : 'Please ask a question first, then I can tell you the result.');
+      setStatus('Done — hold SPACE for next question', '#444'); resetBtn();
+    } else if (ANSWERS[key]) {
+      lastKey = key;
+      displayAnswer(ANSWERS[key]);
+      setStatus('Done — hold SPACE for next question', '#444'); resetBtn();
+    } else {
+      lastKey = null;
+      await sendShortAnswer(question);
+    }
+  } catch(e) {
+    setStatus('Error: ' + e.message, '#c0392b');
+    document.getElementById('aText').innerHTML = '';
+    resetBtn();
+  }
+}
+
+async function sendShortAnswer(question) {
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 200, system: `You help Ibrahim answer interview questions for a Manufacturing Analyst role. He worked at ABB and XABME in operations and warehouse analysis. Strong in SAP, Excel, Power BI. English is not his first language. Write a short answer max 80 words, simple English, confident tone, flowing sentences, no bullet points, start directly.`, messages: [{ role: 'user', content: question }] })
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    displayAnswer(data.content[0].text);
+    setStatus('Done — hold SPACE for next question', '#444');
+  } catch(e) { setStatus('Error: ' + e.message, '#c0392b'); }
+  resetBtn();
+}
+</script>
+</body>
+</html>
