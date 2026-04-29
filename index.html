@@ -415,15 +415,18 @@ function startScroll() {
 }
 function stopScroll() { if (scrollInterval) { clearInterval(scrollInterval); scrollInterval = null; } }
 
+let apiKey = '', recognition = null, recording = false, timerInterval = null, seconds = 0, spaceHeld = false, lastKey = null;
+window._lastTranscript = '';
+
 // ── Read selected text ──────────────────────────
 document.addEventListener('mouseup', (e) => {
-  // Only read selection — never interfere with buttons
+  // Never interfere with the record button
   if (e.target.closest('button') || e.target.closest('input')) return;
+  if (recording) return; // don't read text while recording
   const sel = window.getSelection();
   if (!sel || sel.isCollapsed) return;
   const text = sel.toString().trim();
   if (text.length < 2) return;
-  // Small delay so selection is stable
   setTimeout(() => {
     const confirmed = window.getSelection().toString().trim();
     if (confirmed.length < 2) return;
@@ -436,9 +439,9 @@ document.addEventListener('mouseup', (e) => {
     const preferred = voices.find(v => v.lang.startsWith('en') && (v.name.includes('Daniel') || v.name.includes('Google') || v.name.includes('Alex'))) || voices.find(v => v.lang.startsWith('en'));
     if (preferred) utt.voice = preferred;
     window.speechSynthesis.speak(utt);
-  }, 100);
+  }, 150);
 });
-window._lastTranscript = '';
+
 
 function saveKey() {
   const v = document.getElementById('apiKey').value.trim();
